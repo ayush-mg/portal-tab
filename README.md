@@ -5,7 +5,21 @@ Pure Vanilla HTML5, CSS3, and ES6+ JavaScript cross-window physics sandbox built
 ## Live Demo & Repository
 
 - **Repository:** https://github.com/ayush-mg/portal-tab
-- **Live Demo (Vercel):** _TBD after Vercel deployment_
+- **Live Demo (Vercel):** https://portal-tab.vercel.app/
+
+## Screenshots
+
+### 1. Silk-Mesh Cloth Drape, Multi-Ball & 4 Bumper Varieties
+
+![PortalTab Multi-Ball and Bumpers](screenshot-bumpers.png)
+
+### 2. Slingshot Trajectory Vector & Earth-G Physics
+
+![PortalTab Slingshot and Earth-G](screenshot-slingshot.png)
+
+### 3. BroadcastChannel Peer Discovery (`Open Twin`)
+
+![PortalTab Peer Discovery](screenshot-twin.png)
 
 ## Setup Instructions (Side-by-Side Windows)
 
