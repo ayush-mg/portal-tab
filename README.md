@@ -12,20 +12,16 @@ Pure Vanilla HTML5, CSS3, and ES6+ JavaScript cross-window physics sandbox built
 1. Open the live URL (or `index.html`) in a desktop browser window and resize it to occupy the left half of your screen.
 2. Click **Open Twin** (`O`) in the HUD — or open a second separate browser window at the same URL and place it directly to the right (or above/below) of the first window.
 3. Both windows automatically discover each other over `BroadcastChannel("portaltab-sync")`, highlight their shared portal edge (`#edgeright` / `#edgeleft` / `#edgetop` / `#edgebottom`), and display `PORTAL [R] · 1 PEER` in the HUD.
-4. Click-and-drag anywhere on the canvas to slingshot-launch the ball across the glowing portal edge into the neighboring window.
+4. Click-and-drag anywhere on the canvas to slingshot-launch balls across the glowing portal edge into the neighboring window.
 
-## Features
+## Features & Visual Design
 
-- **Delta-Time Physics & Slingshot Launch:** Smooth `requestAnimationFrame` simulation with click-and-drag trajectory vector and live speed/angle readout.
-- **Cross-Window Coordinate Mapping:** Broadcasts `window.screenX`, `window.screenY + chromeoffsety`, `innerWidth`, and `innerHeight` every `300ms` and on `resize` via `BroadcastChannel`.
-- **Horizontal & Vertical Portals (3+ Windows Supported):** Seamlessly transfers the ball across left/right **and** top/bottom shared edges while preserving velocity, angle, and global desktop alignment.
-- **Heartbeat & Clean Teardown:** Prunes unresponsive peers after `1400ms` and sends `{ type: "bye" }` on `beforeunload`, reverting connected portal edges back to solid walls immediately.
-- **Logical Bonus Features & Shortcuts:**
-  - **Gravity Toggle (`G`):** Switch between `Zero-G` and `Earth-G` (`980 px/s^2`).
-  - **Pause / Resume (`P`):** Freeze or resume physics at any moment.
-  - **Spawn / Reset Ball (`Space`):** Re-center and launch a fresh ball if windows are separated.
-  - **Open Twin Window (`O`):** Spawns a pre-positioned companion window beside the current window.
-- **Visual Design:** Glacial slate overhead spotlight HUD with corner crosshair brackets, glowing aurora portal edges, and a cursor-reactive 110-particle constellation field with bounce/portal shockwaves.
+- **Silk-Mesh Cloth Drape (`drawsilkmesh`, `warpnode`):** Inspired by the *Maison Lune* Silk Page pattern, a delicate woven grid of hairline threads across the Porcelain Stone canvas (`#eeece6`) physically ripples and drapes around every moving ball and the cursor.
+- **Elastic Silk-Membrane Portals (`drawmembranes`):** Active connected portal edges stretch inward via quadratic Bezier curves as a ball approaches and snap back on handoff.
+- **Editorial Serif Header & Ceramic Spheres:** Restrained charcoal, slate-blue, and terracotta palette with matte-shaded ceramic spheres and ink pond-ripple shockwaves.
+- **Multi-Ball Mode & Pure Vanilla 2D Elastic Collisions (`+ Ball` / `A`):** Spawn up to 6 balls that collide elastically with each other (`resolvecollisions`) and cross independently between windows.
+- **Kinetic Repulsor Bumper (`Bumper` / `X`):** Toggleable central bumper that deflects balls outward with a `1.08x` speed boost and ripple.
+- **Delta-Time Physics, Gravity (`G`), Pause (`P`), Reset (`Space`), Open Twin (`O`):** Full keyboard-accessible controls with `1400ms` heartbeat timeout and `beforeunload` teardown.
 
 ---
 
@@ -34,7 +30,7 @@ Pure Vanilla HTML5, CSS3, and ES6+ JavaScript cross-window physics sandbox built
 ### Question 01
 > *What exact values are you sending over BroadcastChannel when the ball crosses over? If Window B is placed slightly lower than Window A on my screen, show me where you adjust the ball's y position so it lines up.*
 
-In `sendhandoff(edge, peer)` (`script.js` lines 128–147), Window A converts the ball's local viewport coordinates into **global desktop screen coordinates** (`screenx`, `screeny`) using `getwindowbounds()` (`script.js` lines 56–66) and sends:
+In `sendhandoff(index, edge, peer)` (`script.js` lines 124–143), Window A converts the ball's local viewport coordinates into **global desktop screen coordinates** (`screenx`, `screeny`) using `getwindowbounds()` (`script.js` lines 50–60) and sends:
 
 ```js
 {
@@ -43,31 +39,31 @@ In `sendhandoff(edge, peer)` (`script.js` lines 128–147), Window A converts th
   from: windowid,
   to: peer.id,
   edge,
-  screenx: my.x + ball.x,
-  screeny: my.y + ball.y,
-  vx: ball.vx,
-  vy: ball.vy,
-  radius: ball.radius,
-  color: ball.color
+  screenx: my.x + b.x,
+  screeny: my.y + b.y,
+  vx: b.vx,
+  vy: b.vy,
+  radius: b.radius,
+  color: b.color
 }
 ```
 
-When Window B receives the `handoff` message (`script.js` lines 303–326), it subtracts its own viewport top offset (`my.y = window.screenY + chromeoffsety`) from `msg.screeny`:
+When Window B receives the `handoff` message (`script.js` lines 415–437), it subtracts its own viewport top offset (`my.y = window.screenY + chromeoffsety`) from `msg.screeny`:
 
 ```js
-ball.y = Math.max(ball.radius, Math.min(canvas.height - ball.radius, msg.screeny - my.y));
+ly = Math.max(rad, Math.min(canvas.height - rad, msg.screeny - my.y));
 ```
 
-If Window B is placed `60px` lower on the monitor than Window A (`my.y` is `60px` larger), `msg.screeny - my.y` automatically shifts `ball.y` `60px` higher inside Window B's local canvas so the crossing lines up seamlessly across the physical screen.
+If Window B is placed `60px` lower on the monitor than Window A (`my.y` is `60px` larger), `msg.screeny - my.y` automatically shifts `ly` `60px` higher inside Window B's local canvas so the crossing lines up seamlessly across the physical screen.
 
 ### Question 02
 > *Walk me through the exact frame where the ball hits the portal edge. How do you stop the first window from sending multiple handoff messages and spawning duplicate balls?*
 
-In `stepphysics(dt)` (`script.js` lines 148–194) and `sendhandoff(edge, peer)` (`script.js` lines 128–147):
+In `stepphysics(dt)` (`script.js` lines 175–246) and `sendhandoff(index, edge, peer)` (`script.js` lines 124–143):
 
-1. On the exact frame where `ball.x + ball.radius >= canvas.width && ball.vx > 0` (and `neighbors.right` is present), `stepphysics` calls `sendhandoff("right", neighbors.right)` and immediately `return`s.
-2. Inside `sendhandoff`, **before** calling `channel.postMessage(...)`, the sender sets `ball.active = false` and clears `ball.trail = []`. Because `stepphysics(dt)` starts with `if (!ball.active || paused) return;`, subsequent `requestAnimationFrame` ticks skip physics and cannot emit a second handoff.
-3. As an extra safeguard on the receiving window (`script.js` lines 304–309), each handoff carries a unique `handoffid = crypto.randomUUID()` and the receiver checks `if (seenids.has(msg.handoffid)) return;` before spawning the ball.
+1. On the exact frame where `b.x + b.radius >= canvas.width && b.vx > 0` (and `neighbors.right` is present), `stepphysics` calls `sendhandoff(i, "right", neighbors.right)` and `continue`s the loop.
+2. Inside `sendhandoff`, **before** calling `channel.postMessage(...)`, the sender immediately removes the ball from its active array (`balls.splice(index, 1)`). Because the ball is no longer in `balls`, subsequent `requestAnimationFrame` ticks cannot emit a second handoff for it.
+3. As an extra safeguard on the receiving window (`script.js` lines 416–421), each handoff carries a unique `handoffid = crypto.randomUUID()` and the receiver checks `if (seenids.has(msg.handoffid)) return;` before spawning the ball.
 
 ---
 
