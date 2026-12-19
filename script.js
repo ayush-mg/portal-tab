@@ -3,6 +3,7 @@ document.addEventListener("DOMContentLoaded",()=>{
 const channel=new BroadcastChannel("portaltab-sync");
 const windowid=crypto.randomUUID();
 const ballcolors=["#c84b31","#2c4a6b","#b7791f","#2f6b55","#3b2f2a","#6b4c5c"];
+const bumpertypes=["repulsor","attractor","spinner","wall"];
 const canvas=document.getElementById("stagecanvas");
 const ctx=canvas.getContext("2d");
 const edgeleft=document.getElementById("edgeleft");
@@ -17,23 +18,35 @@ const ballhud=document.getElementById("ballhud");
 const btnspawn=document.getElementById("btnspawn");
 const btnaddball=document.getElementById("btnaddball");
 const btnbumper=document.getElementById("btnbumper");
+const btnbtype=document.getElementById("btnbtype");
 const btngravity=document.getElementById("btngravity");
 const btnpause=document.getElementById("btnpause");
 const btntwin=document.getElementById("btntwin");
 const peers=new Map();
 const seenids=new Set();
 const balls=[];
+const bumpers=[];
 const waves=[];
 let neighbors={left:null,right:null,top:null,bottom:null};
 let gravityon=false;
 let paused=false;
-let bumperon=false;
+let placemode=false;
+let btypeidx=0;
+let crossings=0;
+let spinangle=0;
 let drag={active:false,sx:0,sy:0,cx:0,cy:0};
+let walldraw={active:false,sx:0,sy:0,cx:0,cy:0};
 let pointer={x:-999,y:-999};
 let lasttime=performance.now();
 winidel.textContent="ID: "+windowid.slice(0,8).toUpperCase();
 function makeball(x,y,vx,vy,color,radius){
-return{x,y,vx,vy,radius:radius||20,color:color||ballcolors[balls.length%ballcolors.length],trail:[]};
+const r=radius||20;
+return{x,y,vx,vy,radius:r,mass:r*r,color:color||ballcolors[balls.length%ballcolors.length],trail:[]};
+}
+function updatebumperhud(){
+btnbumper.textContent="Place Bumper ("+bumpers.length+")";
+const label=bumpertypes[btypeidx];
+btnbtype.textContent="Type: "+label.charAt(0).toUpperCase()+label.slice(1);
 }
 function resizecanvas(){
 canvas.width=window.innerWidth;
@@ -118,7 +131,8 @@ function addball(){
 if(balls.length>=6)return;
 const angle=Math.random()*Math.PI*2;
 const col=ballcolors[balls.length%ballcolors.length];
-balls.push(makeball(canvas.width*0.5,canvas.height*0.5,Math.cos(angle)*380,Math.sin(angle)*380,col,18));
+const r=14+(balls.length%3)*4;
+balls.push(makeball(canvas.width*0.5,canvas.height*0.5,Math.cos(angle)*380,Math.sin(angle)*380,col,r));
 spawnwave(canvas.width*0.5,canvas.height*0.5,col);
 }
 function sendhandoff(index,edge,peer){
@@ -126,6 +140,7 @@ const b=balls[index];
 const my=getwindowbounds();
 const handoffid=crypto.randomUUID();
 balls.splice(index,1);
+crossings++;
 channel.postMessage({
 type:"handoff",
 handoffid,
@@ -158,26 +173,102 @@ a.x-=nx*push;
 a.y-=ny*push;
 b.x+=nx*push;
 b.y+=ny*push;
-const dvx=a.vx-b.vx;
-const dvy=a.vy-b.vy;
-const dot=dvx*nx+dvy*ny;
-if(dot>0){
-a.vx-=dot*nx;
-a.vy-=dot*ny;
-b.vx+=dot*nx;
-b.vy+=dot*ny;
+const rvx=a.vx-b.vx;
+const rvy=a.vy-b.vy;
+const velnorm=rvx*nx+rvy*ny;
+if(velnorm>0){
+const imp=(2*velnorm)/(a.mass+b.mass);
+a.vx-=imp*b.mass*nx;
+a.vy-=imp*b.mass*ny;
+b.vx+=imp*a.mass*nx;
+b.vy+=imp*a.mass*ny;
 spawnwave((a.x+b.x)*0.5,(a.y+b.y)*0.5,"#1a1917");
 }
 }
 }
 }
 }
+function collidewall(b,w){
+const abx=w.x2-w.x1;
+const aby=w.y2-w.y1;
+const len2=abx*abx+aby*aby;
+if(len2<4)return;
+let t=((b.x-w.x1)*abx+(b.y-w.y1)*aby)/len2;
+t=Math.max(0,Math.min(1,t));
+const cx=w.x1+t*abx;
+const cy=w.y1+t*aby;
+const dx=b.x-cx;
+const dy=b.y-cy;
+const dist=Math.hypot(dx,dy);
+const min=b.radius+4;
+if(dist>0&&dist<min){
+const nx=dx/dist;
+const ny=dy/dist;
+b.x=cx+nx*(min+1);
+b.y=cy+ny*(min+1);
+const dot=b.vx*nx+b.vy*ny;
+if(dot<0){
+b.vx=(b.vx-2*dot*nx)*1.04;
+b.vy=(b.vy-2*dot*ny)*1.04;
+spawnwave(cx,cy,"#1a1917");
+}
+}
+}
+function applybumpers(b,dt){
+for(let i=0;i<bumpers.length;i++){
+const bm=bumpers[i];
+if(bm.type==="wall"){
+collidewall(b,bm);
+continue;
+}
+const dx=b.x-bm.x;
+const dy=b.y-bm.y;
+const dist=Math.hypot(dx,dy);
+if(bm.type==="attractor"){
+if(dist>bm.r+b.radius&&dist<210){
+const nx=-dx/dist;
+const ny=-dy/dist;
+const pull=(1-dist/210)*540;
+b.vx+=nx*pull*dt;
+b.vy+=ny*pull*dt;
+}
+if(dist>0&&dist<bm.r+b.radius){
+const nx=dx/dist;
+const ny=dy/dist;
+b.x=bm.x+nx*(bm.r+b.radius+1);
+b.y=bm.y+ny*(bm.r+b.radius+1);
+const dot=b.vx*nx+b.vy*ny;
+if(dot<0){
+b.vx-=2*dot*nx;
+b.vy-=2*dot*ny;
+spawnwave(bm.x,bm.y,"#2c4a6b");
+}
+}
+continue;
+}
+if(dist>0&&dist<bm.r+b.radius){
+const nx=dx/dist;
+const ny=dy/dist;
+b.x=bm.x+nx*(bm.r+b.radius+1);
+b.y=bm.y+ny*(bm.r+b.radius+1);
+const dot=b.vx*nx+b.vy*ny;
+if(dot<0){
+const boost=bm.type==="spinner"?1.14:1.08;
+b.vx=(b.vx-2*dot*nx)*boost;
+b.vy=(b.vy-2*dot*ny)*boost;
+if(bm.type==="spinner"){
+b.vx+=-ny*120;
+b.vy+=nx*120;
+}
+spawnwave(bm.x,bm.y,bm.type==="spinner"?"#b7791f":"#c84b31");
+}
+}
+}
+}
 function stepphysics(dt){
 if(paused)return;
+spinangle+=dt*2.4;
 const bounce=gravityon?0.88:1;
-const bx=canvas.width*0.5;
-const by=canvas.height*0.5;
-const br=36;
 for(let i=balls.length-1;i>=0;i--){
 const b=balls[i];
 if(gravityon){
@@ -187,23 +278,7 @@ b.x+=b.vx*dt;
 b.y+=b.vy*dt;
 b.trail.push({x:b.x,y:b.y});
 if(b.trail.length>14)b.trail.shift();
-if(bumperon){
-const dx=b.x-bx;
-const dy=b.y-by;
-const dist=Math.hypot(dx,dy);
-if(dist>0&&dist<br+b.radius){
-const nx=dx/dist;
-const ny=dy/dist;
-b.x=bx+nx*(br+b.radius+1);
-b.y=by+ny*(br+b.radius+1);
-const dot=b.vx*nx+b.vy*ny;
-if(dot<0){
-b.vx=(b.vx-2*dot*nx)*1.08;
-b.vy=(b.vy-2*dot*ny)*1.08;
-spawnwave(bx,by,"#c84b31");
-}
-}
-}
+applybumpers(b,dt);
 if(b.x+b.radius>=canvas.width&&b.vx>0){
 if(neighbors.right){
 sendhandoff(i,"right",neighbors.right);
@@ -247,15 +322,23 @@ w.alpha*=0.92;
 if(w.alpha<0.02||w.r>w.maxr)waves.splice(i,1);
 }
 const spd=balls.length?Math.round(Math.hypot(balls[0].vx,balls[0].vy)):0;
-ballhud.textContent="BALLS:"+balls.length+" · V:"+spd;
+ballhud.textContent="BALLS:"+balls.length+" · V:"+spd+" · XING:"+crossings;
 }
 function warpnode(px,py){
 let ox=0;
 let oy=0;
 const sources=[];
-if(pointer.x>0&&pointer.y>0)sources.push({x:pointer.x,y:pointer.y,strength:16});
+if(pointer.x>0&&pointer.y>0)sources.push({x:pointer.x,y:pointer.y,strength:14});
 for(let i=0;i<balls.length;i++){
-sources.push({x:balls[i].x,y:balls[i].y,strength:22});
+sources.push({x:balls[i].x,y:balls[i].y,strength:20});
+}
+for(let i=0;i<bumpers.length;i++){
+const bm=bumpers[i];
+if(bm.type==="wall"){
+sources.push({x:(bm.x1+bm.x2)*0.5,y:(bm.y1+bm.y2)*0.5,strength:16});
+}else{
+sources.push({x:bm.x,y:bm.y,strength:bm.type==="attractor"?-22:22});
+}
 }
 for(let i=0;i<sources.length;i++){
 const s=sources[i];
@@ -316,25 +399,91 @@ ctx.strokeStyle="rgba(44,74,107,0.75)";
 ctx.stroke();
 }
 }
+function drawbumpers(){
+for(let i=0;i<bumpers.length;i++){
+const bm=bumpers[i];
+if(bm.type==="wall"){
+ctx.beginPath();
+ctx.moveTo(bm.x1,bm.y1);
+ctx.lineTo(bm.x2,bm.y2);
+ctx.strokeStyle="#1a1917";
+ctx.lineWidth=6;
+ctx.lineCap="round";
+ctx.stroke();
+ctx.beginPath();
+ctx.arc(bm.x1,bm.y1,4,0,Math.PI*2);
+ctx.arc(bm.x2,bm.y2,4,0,Math.PI*2);
+ctx.fillStyle="#c84b31";
+ctx.fill();
+continue;
+}
+if(bm.type==="attractor"){
+ctx.beginPath();
+ctx.arc(bm.x,bm.y,bm.r+14,0,Math.PI*2);
+ctx.strokeStyle="rgba(44,74,107,0.28)";
+ctx.setLineDash([4,4]);
+ctx.lineWidth=1.5;
+ctx.stroke();
+ctx.setLineDash([]);
+ctx.beginPath();
+ctx.arc(bm.x,bm.y,bm.r,0,Math.PI*2);
+ctx.fillStyle="rgba(44,74,107,0.12)";
+ctx.fill();
+ctx.strokeStyle="#2c4a6b";
+ctx.lineWidth=2;
+ctx.stroke();
+continue;
+}
+if(bm.type==="spinner"){
+ctx.beginPath();
+ctx.arc(bm.x,bm.y,bm.r,0,Math.PI*2);
+ctx.fillStyle="rgba(183,121,31,0.12)";
+ctx.fill();
+ctx.strokeStyle="#b7791f";
+ctx.lineWidth=1.5;
+ctx.stroke();
+ctx.save();
+ctx.translate(bm.x,bm.y);
+ctx.rotate(spinangle);
+ctx.beginPath();
+ctx.moveTo(-bm.r,0);
+ctx.lineTo(bm.r,0);
+ctx.moveTo(0,-bm.r);
+ctx.lineTo(0,bm.r);
+ctx.strokeStyle="#1a1917";
+ctx.lineWidth=2.5;
+ctx.stroke();
+ctx.restore();
+continue;
+}
+ctx.beginPath();
+ctx.arc(bm.x,bm.y,bm.r,0,Math.PI*2);
+ctx.fillStyle="rgba(200,75,49,0.1)";
+ctx.fill();
+ctx.lineWidth=1.8;
+ctx.strokeStyle="#c84b31";
+ctx.stroke();
+ctx.beginPath();
+ctx.arc(bm.x,bm.y,bm.r*0.42,0,Math.PI*2);
+ctx.strokeStyle="#1a1917";
+ctx.stroke();
+}
+if(walldraw.active){
+ctx.beginPath();
+ctx.moveTo(walldraw.sx,walldraw.sy);
+ctx.lineTo(walldraw.cx,walldraw.cy);
+ctx.strokeStyle="#c84b31";
+ctx.lineWidth=4;
+ctx.setLineDash([6,5]);
+ctx.stroke();
+ctx.setLineDash([]);
+}
+}
 function draw(){
 ctx.clearRect(0,0,canvas.width,canvas.height);
 drawsilkmesh();
 drawmembranes();
-if(bumperon){
-const bx=canvas.width*0.5;
-const by=canvas.height*0.5;
-ctx.beginPath();
-ctx.arc(bx,by,36,0,Math.PI*2);
-ctx.fillStyle="rgba(200,75,49,0.08)";
-ctx.fill();
-ctx.lineWidth=1.5;
-ctx.strokeStyle="#c84b31";
-ctx.stroke();
-ctx.beginPath();
-ctx.arc(bx,by,14,0,Math.PI*2);
-ctx.strokeStyle="#1a1917";
-ctx.stroke();
-}
+drawbumpers();
 for(let i=0;i<waves.length;i++){
 const w=waves[i];
 ctx.beginPath();
@@ -419,6 +568,7 @@ if(seenids.size>120){
 const first=seenids.values().next().value;
 seenids.delete(first);
 }
+crossings++;
 const my=getwindowbounds();
 const rad=msg.radius||20;
 let lx=canvas.width*0.5;
@@ -441,17 +591,50 @@ spawnwave(lx,ly,"#2c4a6b");
 }
 });
 canvas.addEventListener("pointerdown",(e)=>{
+if(placemode){
+const curtype=bumpertypes[btypeidx];
+if(curtype==="wall"){
+walldraw={active:true,sx:e.clientX,sy:e.clientY,cx:e.clientX,cy:e.clientY};
+return;
+}
+for(let i=bumpers.length-1;i>=0;i--){
+const bm=bumpers[i];
+if(bm.type!=="wall"&&Math.hypot(e.clientX-bm.x,e.clientY-bm.y)<=bm.r+8){
+bumpers.splice(i,1);
+updatebumperhud();
+return;
+}
+}
+if(bumpers.length<8){
+bumpers.push({type:curtype,x:e.clientX,y:e.clientY,r:30});
+spawnwave(e.clientX,e.clientY,"#c84b31");
+updatebumperhud();
+}
+return;
+}
 drag={active:true,sx:e.clientX,sy:e.clientY,cx:e.clientX,cy:e.clientY};
 });
 window.addEventListener("pointermove",(e)=>{
 pointer.x=e.clientX;
 pointer.y=e.clientY;
+if(walldraw.active){
+walldraw.cx=e.clientX;
+walldraw.cy=e.clientY;
+}
 if(drag.active){
 drag.cx=e.clientX;
 drag.cy=e.clientY;
 }
 });
 window.addEventListener("pointerup",(e)=>{
+if(walldraw.active){
+walldraw.active=false;
+if(Math.hypot(e.clientX-walldraw.sx,e.clientY-walldraw.sy)>18&&bumpers.length<8){
+bumpers.push({type:"wall",x1:walldraw.sx,y1:walldraw.sy,x2:e.clientX,y2:e.clientY});
+updatebumperhud();
+}
+return;
+}
 if(!drag.active)return;
 const dx=drag.sx-e.clientX;
 const dy=drag.sy-e.clientY;
@@ -480,8 +663,12 @@ spawnwave(drag.sx,drag.sy,"#c84b31");
 btnspawn.addEventListener("click",resetballs);
 btnaddball.addEventListener("click",addball);
 btnbumper.addEventListener("click",()=>{
-bumperon=!bumperon;
-btnbumper.setAttribute("aria-pressed",String(bumperon));
+placemode=!placemode;
+btnbumper.setAttribute("aria-pressed",String(placemode));
+});
+btnbtype.addEventListener("click",()=>{
+btypeidx=(btypeidx+1)%bumpertypes.length;
+updatebumperhud();
 });
 btngravity.addEventListener("click",()=>{
 gravityon=!gravityon;
@@ -509,6 +696,11 @@ resetballs();
 addball();
 }else if(k==="x"){
 btnbumper.click();
+}else if(k==="b"){
+btnbtype.click();
+}else if(k==="c"){
+bumpers.length=0;
+updatebumperhud();
 }else if(k==="g"){
 btngravity.click();
 }else if(k==="p"){
@@ -528,6 +720,7 @@ channel.close();
 });
 resizecanvas();
 resetballs();
+updatebumperhud();
 broadcastbounds();
 setInterval(()=>{
 broadcastbounds();

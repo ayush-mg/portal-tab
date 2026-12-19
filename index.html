@@ -21,18 +21,19 @@
 <div class="hudstats">
 <span class="stat" id="peerstatus">SOLO · SEARCHING</span>
 <span class="stat" id="coordhud">X:0 Y:0</span>
-<span class="stat" id="ballhud">BALLS:1 · V:0</span>
+<span class="stat" id="ballhud">BALLS:1 · V:0 · XING:0</span>
 </div>
 <div class="hudactions">
 <button type="button" class="hudbtn primary" id="btnspawn" title="Reset Ball (Space)">Reset</button>
 <button type="button" class="hudbtn" id="btnaddball" title="Add Ball (A)">+ Ball</button>
-<button type="button" class="hudbtn" id="btnbumper" aria-pressed="false" title="Toggle Repulsor Bumper (X)">Bumper</button>
+<button type="button" class="hudbtn" id="btnbumper" aria-pressed="false" title="Place Bumper Mode (X) — Click canvas to add/remove">Place Bumper (0)</button>
+<button type="button" class="hudbtn" id="btnbtype" title="Cycle Bumper Type (B)">Type: Repulsor</button>
 <button type="button" class="hudbtn" id="btngravity" aria-pressed="false" title="Toggle Gravity (G)">Zero-G</button>
 <button type="button" class="hudbtn" id="btnpause" aria-pressed="false" title="Pause (P)">Pause</button>
 <button type="button" class="hudbtn" id="btntwin" title="Open Side-by-Side Window (O)">Open Twin</button>
 </div>
 </header>
-<p class="hintbar" id="hintbar">Drag to flick-launch · A: +Ball · X: Bumper · G: Gravity · Space: Reset · O: Open Twin</p>
+<p class="hintbar" id="hintbar">Drag: Flick · A: +Ball · X: Place Bumper · B: Bumper Type · C: Clear Bumpers · G: Gravity · Space: Reset · O: Twin</p>
 <script src="script.js"></script>
 </body>
 </html>
