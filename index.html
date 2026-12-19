@@ -1,16 +1,42 @@
 ﻿<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Challenge 3 (Moderate - 200 pts)</title>
-  <link rel="stylesheet" href="style.css" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PortalTab — Cross-Window Physics Handoff</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="app">
-    <h1>Challenge 3 (Moderate - 200 pts)</h1>
-    <p>Starter template ready.</p>
-  </main>
-  <script src="script.js"></script>
+<canvas id="stagecanvas" aria-label="Cross-window physics sandbox"></canvas>
+<div class="portaledge left" id="edgeleft" aria-hidden="true"></div>
+<div class="portaledge right" id="edgeright" aria-hidden="true"></div>
+<div class="portaledge top" id="edgetop" aria-hidden="true"></div>
+<div class="portaledge bottom" id="edgebottom" aria-hidden="true"></div>
+<div class="bracket tl" aria-hidden="true"></div>
+<div class="bracket tr" aria-hidden="true"></div>
+<div class="bracket bl" aria-hidden="true"></div>
+<div class="bracket br" aria-hidden="true"></div>
+<header class="hud" aria-label="Window Telemetry and Controls">
+<div class="hudbrand">
+<span class="beacon" id="beacon"></span>
+<div>
+<h1>PORTALTAB</h1>
+<p class="sub" id="winid">ID: ----</p>
+</div>
+</div>
+<div class="hudstats">
+<span class="chip" id="peerstatus">SOLO // SEARCHING</span>
+<span class="chip" id="coordhud">X:0 Y:0</span>
+<span class="chip" id="velhud">V:0 PX/S</span>
+</div>
+<div class="hudactions">
+<button type="button" class="hudbtn primary" id="btnspawn" title="Reset or Spawn Ball (Space)">Spawn Ball</button>
+<button type="button" class="hudbtn" id="btngravity" aria-pressed="false" title="Toggle Gravity (G)">Zero-G</button>
+<button type="button" class="hudbtn" id="btnpause" aria-pressed="false" title="Pause Simulation (P)">Pause</button>
+<button type="button" class="hudbtn" id="btntwin" title="Open Side-by-Side Window (O)">Open Twin</button>
+</div>
+</header>
+<p class="hintbar" id="hintbar">Click and drag anywhere to flick-launch the ball. Open a second window side-by-side to activate portal edges.</p>
+<script src="script.js"></script>
 </body>
 </html>
