@@ -191,6 +191,15 @@ spawnwave((a.x+b.x)*0.5,(a.y+b.y)*0.5,"#1a1917");
 }
 }
 }
+function clampvel(b){
+const maxs=840;
+const s=Math.hypot(b.vx,b.vy);
+if(s>maxs){
+const k=maxs/s;
+b.vx*=k;
+b.vy*=k;
+}
+}
 function collidewall(b,w){
 const abx=w.x2-w.x1;
 const aby=w.y2-w.y1;
@@ -203,16 +212,18 @@ const cy=w.y1+t*aby;
 const dx=b.x-cx;
 const dy=b.y-cy;
 const dist=Math.hypot(dx,dy);
-const min=b.radius+4;
+const min=b.radius+3;
 if(dist>0&&dist<min){
 const nx=dx/dist;
 const ny=dy/dist;
-b.x=cx+nx*(min+1);
-b.y=cy+ny*(min+1);
+b.x=cx+nx*min;
+b.y=cy+ny*min;
 const dot=b.vx*nx+b.vy*ny;
 if(dot<0){
-b.vx=(b.vx-2*dot*nx)*1.04;
-b.vy=(b.vy-2*dot*ny)*1.04;
+const rest=gravityon?0.84:1;
+b.vx=(b.vx-2*dot*nx)*rest;
+b.vy=(b.vy-2*dot*ny)*rest;
+clampvel(b);
 spawnwave(cx,cy,"#1a1917");
 }
 }
@@ -228,22 +239,25 @@ const dx=b.x-bm.x;
 const dy=b.y-bm.y;
 const dist=Math.hypot(dx,dy);
 if(bm.type==="attractor"){
-if(dist>bm.r+b.radius&&dist<210){
+if(dist>bm.r+b.radius+6&&dist<210){
 const nx=-dx/dist;
 const ny=-dy/dist;
-const pull=(1-dist/210)*540;
+const pull=(1-dist/210)*300;
 b.vx+=nx*pull*dt;
 b.vy+=ny*pull*dt;
+clampvel(b);
 }
 if(dist>0&&dist<bm.r+b.radius){
 const nx=dx/dist;
 const ny=dy/dist;
-b.x=bm.x+nx*(bm.r+b.radius+1);
-b.y=bm.y+ny*(bm.r+b.radius+1);
+b.x=bm.x+nx*(bm.r+b.radius);
+b.y=bm.y+ny*(bm.r+b.radius);
 const dot=b.vx*nx+b.vy*ny;
 if(dot<0){
-b.vx-=2*dot*nx;
-b.vy-=2*dot*ny;
+const rest=gravityon?0.72:0.88;
+b.vx=(b.vx-2*dot*nx)*rest;
+b.vy=(b.vy-2*dot*ny)*rest;
+clampvel(b);
 spawnwave(bm.x,bm.y,"#2c4a6b");
 }
 }
@@ -252,17 +266,19 @@ continue;
 if(dist>0&&dist<bm.r+b.radius){
 const nx=dx/dist;
 const ny=dy/dist;
-b.x=bm.x+nx*(bm.r+b.radius+1);
-b.y=bm.y+ny*(bm.r+b.radius+1);
+b.x=bm.x+nx*(bm.r+b.radius);
+b.y=bm.y+ny*(bm.r+b.radius);
 const dot=b.vx*nx+b.vy*ny;
 if(dot<0){
-const boost=bm.type==="spinner"?1.14:1.08;
+const spd=Math.hypot(b.vx,b.vy);
+const boost=spd<580?(bm.type==="spinner"?1.06:1.05):0.96;
 b.vx=(b.vx-2*dot*nx)*boost;
 b.vy=(b.vy-2*dot*ny)*boost;
-if(bm.type==="spinner"){
-b.vx+=-ny*120;
-b.vy+=nx*120;
+if(bm.type==="spinner"&&spd<640){
+b.vx+=-ny*85;
+b.vy+=nx*85;
 }
+clampvel(b);
 spawnwave(bm.x,bm.y,bm.type==="spinner"?"#b7791f":"#c84b31");
 }
 }
@@ -271,17 +287,22 @@ spawnwave(bm.x,bm.y,bm.type==="spinner"?"#b7791f":"#c84b31");
 function stepphysics(dt){
 if(paused)return;
 spinangle+=dt*2.4;
-const bounce=gravityon?0.88:1;
+const substeps=2;
+const sdt=dt/substeps;
+const bounce=gravityon?0.84:1;
+for(let s=0;s<substeps;s++){
 for(let i=balls.length-1;i>=0;i--){
 const b=balls[i];
 if(gravityon){
-b.vy+=980*dt;
+b.vy+=980*sdt;
 }
-b.x+=b.vx*dt;
-b.y+=b.vy*dt;
+b.x+=b.vx*sdt;
+b.y+=b.vy*sdt;
+if(s===0){
 b.trail.push({x:b.x,y:b.y});
 if(b.trail.length>14)b.trail.shift();
-applybumpers(b,dt);
+}
+applybumpers(b,sdt);
 if(b.x+b.radius>=canvas.width&&b.vx>0){
 if(neighbors.right){
 sendhandoff(i,"right",neighbors.right);
@@ -306,6 +327,8 @@ continue;
 }
 b.y=canvas.height-b.radius;
 b.vy=-Math.abs(b.vy)*bounce;
+if(gravityon&&Math.abs(b.vy)<28)b.vy=0;
+if(gravityon&&Math.abs(b.vx)>1)b.vx*=0.992;
 spawnwave(b.x,canvas.height,b.color);
 }else if(b.y-b.radius<=0&&b.vy<0){
 if(neighbors.top){
@@ -318,6 +341,7 @@ spawnwave(b.x,0,b.color);
 }
 }
 resolvecollisions();
+}
 for(let i=waves.length-1;i>=0;i--){
 const w=waves[i];
 w.r+=220*dt;
